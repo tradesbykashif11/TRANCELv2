@@ -1,0 +1,52 @@
+name: TRANCEL Android APK Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Extract Project ZIP
+        run: |
+          mkdir -p extracted
+          for file in *.zip; do
+            if [ -f "$file" ]; then
+              mkdir -p "extracted/$(basename "$file" .zip)"
+              unzip -q "$file" -d "extracted/$(basename "$file" .zip)"
+            fi
+          done
+
+      - name: Find Flutter Project
+        id: project
+        run: |
+          PROJECT=$(find extracted -name pubspec.yaml -print -quit)
+          if [ -z "$PROJECT" ]; then
+            echo "Flutter pubspec.yaml not found in ZIP files"
+            exit 1
+          fi
+          echo "dir=$(dirname "$PROJECT")" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Build APK
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: |
+          flutter pub get
+          flutter build apk --release
+
+      - name: Upload TRANCEL APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TRANCEL-Android-APK
+          path: ${{ steps.project.outputs.dir }}/build/app/outputs/flutter-apk/app-release.apk
