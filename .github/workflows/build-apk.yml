@@ -42,6 +42,7 @@ jobs:
       - name: Build APK
         working-directory: ${{ steps.project.outputs.dir }}
         run: |
+        flutter create --platforms=android .
           flutter pub get
           flutter build apk --release
 
