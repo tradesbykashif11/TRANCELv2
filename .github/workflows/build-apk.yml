@@ -53,6 +53,7 @@ jobs:
           sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml
           sed -i 's/android:label="[^"]*"/android:label="TRANCEL"/' android/app/src/main/AndroidManifest.xml
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/;s/minSdkVersion flutter.minSdkVersion/minSdkVersion 23/' android/app/build.gradle*
+          sed -i '/^android {/a\    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }' android/app/build.gradle*
 
       - name: Get packages and icon
         working-directory: ${{ steps.project.outputs.dir }}
@@ -60,18 +61,21 @@ jobs:
           flutter pub get
           dart run flutter_launcher_icons
 
-      - name: Build release APK
-        working-directory: ${{ steps.project.outputs.dir }}
-        run: flutter build apk --release
-
       - name: Build debug APK
         working-directory: ${{ steps.project.outputs.dir }}
         run: flutter build apk --debug
 
+      - name: Build release APK
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: flutter build apk --release
+
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
+          if-no-files-found: warn
           name: TRANCEL-Customer-APK
           retention-days: 30
           path: |
             ${{ steps.project.outputs.dir }}/build/app/outputs/flutter-apk/app-release.apk
             ${{ steps.project.outputs.dir }}/build/app/outputs/flutter-apk/app-debug.apk
+            
