@@ -1,53 +1,77 @@
-name: TRANCEL Android APK Build
+name: Build TRANCEL Customer APK
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
+
+concurrency:
+  group: trancel-customer-build
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 30
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Extract Project ZIP
-        run: |
-          mkdir -p extracted
-          for file in *.zip; do
-            if [ -f "$file" ]; then
-              mkdir -p "extracted/$(basename "$file" .zip)"
-              unzip -q "$file" -d "extracted/$(basename "$file" .zip)"
-            fi
-          done
-
-      - name: Find Flutter Project
+      - name: Find TRANCEL Customer project
         id: project
         run: |
-          PROJECT=$(find extracted -name pubspec.yaml -print -quit)
-          if [ -z "$PROJECT" ]; then
-            echo "Flutter pubspec.yaml not found in ZIP files"
+          mkdir -p extracted
+          for f in *.zip; do
+            if [ -f "$f" ]; then
+              unzip -q -o "$f" -d "extracted/$(basename "$f" .zip)"
+            fi
+          done
+          P=$(grep -rl --include=pubspec.yaml "^name: trancel_customer" . | head -n 1)
+          if [ -z "$P" ]; then
+            echo "trancel_customer project not found. Upload trancel_customer_v2.zip to the repo."
             exit 1
           fi
-          echo "dir=$(dirname "$PROJECT")" >> "$GITHUB_OUTPUT"
+          echo "Found project: $P"
+          echo "dir=$(dirname "$P")" >> "$GITHUB_OUTPUT"
 
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          cache: true
 
-       - name: Build APK
+      - name: Prepare Android folder
         working-directory: ${{ steps.project.outputs.dir }}
         run: |
-          flutter create --platforms=android .
-          flutter pub get
-          flutter build apk --release
+          flutter create --project-name trancel_customer --platforms=android --org com.trancel tmp_app
+          rm -rf android
+          cp -r tmp_app/android ./android
+          rm -rf tmp_app
+          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="[^"]*"/android:label="TRANCEL"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/;s/minSdkVersion flutter.minSdkVersion/minSdkVersion 23/' android/app/build.gradle*
 
-      - name: Upload TRANCEL APK
-        uses: actions/upload-artifact@v4
+      - name: Get packages and icon
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: |
+          flutter pub get
+          dart run flutter_launcher_icons
+
+      - name: Build release APK
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: flutter build apk --release
+
+      - name: Build debug APK
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: flutter build apk --debug
+
+      - uses: actions/upload-artifact@v4
         with:
-          name: TRANCEL-Android-APK
-          path: ${{ steps.project.outputs.dir }}/build/app/outputs/flutter-apk/app-release.apk
+          name: TRANCEL-Customer-APK
+          retention-days: 30
+          path: |
+            ${{ steps.project.outputs.dir }}/build/app/outputs/flutter-apk/app-release.apk
+            ${{ steps.project.outputs.dir }}/build/app/outputs/flutter-apk/app-debug.apk
